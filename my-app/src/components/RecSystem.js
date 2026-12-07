@@ -50,7 +50,6 @@ function RecSystem() {
         startResearch,
         cancelResearch,
         isLoading: deepLoading,
-        status: deepStatus,
         progress: deepProgress,
         message: deepMessage,
         recommendations: deepRecommendations,

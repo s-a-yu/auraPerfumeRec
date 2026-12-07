@@ -1,24 +1,23 @@
 # Aura - AI-Powered Perfume Recommendation System
 
-a full-stack app that helps you discover fragrances based on your scent preferences. pick the notes you love, and get personalized perfume recommendations.
+a full-stack app that helps you discover fragrances based on your scent preferences. pick the notes you love, and get personalized perfume recommendations from a catalog of ~24,000 fragrances.
 
 ## how it works
 
-select fragrance notes you like (vanilla, musk, rose, citrus, etc.) and aura finds perfumes that match. there are two ways to get recommendations:
+select fragrance notes you like (vanilla, musk, rose, citrus, etc.) and aura finds perfumes that match.
 
-### 1. instant recommendations (TF-IDF)
-- searches a local dataset of 65,000+ fragrances
-- uses machine learning (TF-IDF vectorization + cosine similarity)
-- returns results in ~1 second
-- works offline, no API key needed
+### 1. instant recommendations (vector search)
+- every perfume's top, heart and base notes plus its main accords are embedded with `BAAI/bge-small-en-v1.5` (384 dims)
+- your selected notes are embedded the same way and matched by cosine similarity in Postgres (Supabase + pgvector, HNSW index)
+- ~70 ms per query, optional gender filter (unisex is always included)
 
 ### 2. deep web research (AI-powered)
-- uses pydantic_ai agents to search the web in real-time
-- finds perfumes beyond the fixed dataset
+- uses pydantic_ai agents to search the web in real time for perfumes beyond the catalog
 - takes 30-60 seconds (background task with progress bar)
 - requires a free API key (groq recommended)
+- will be replaced by a conversational agent in phase 2 (see roadmap)
 
-both methods return the same format: perfume name, brand, and notes - so you can save any recommendation to your favorites.
+sign in to save recommendations to your favorites.
 
 ## quick start
 
@@ -26,89 +25,88 @@ both methods return the same format: perfume name, brand, and notes - so you can
 ./start_all.sh
 ```
 
-then open http://localhost:3000
-
-see [START_GUIDE.md](START_GUIDE.md) for detailed setup instructions, troubleshooting, and environment configuration.
+then open http://localhost:3000. see [START_GUIDE.md](START_GUIDE.md) for first-time setup (supabase, env files, loading the catalog).
 
 ## tech stack
 
 | layer | tech |
 |-------|------|
-| frontend | react 18, react router, bootstrap 5 |
-| backend | node.js, express, mongodb |
-| recsystem | python, flask, scikit-learn (TF-IDF) |
+| frontend | react 18, react router, bootstrap 5, supabase-js |
+| api | python, fastapi, psycopg 3 |
+| database | supabase postgres + pgvector |
+| auth | supabase auth (tokens verified in the api via JWKS) |
+| embeddings | fastembed (ONNX) running `BAAI/bge-small-en-v1.5` locally |
 | deep research | python, flask, pydantic_ai, groq/gemini |
-| auth | JWT tokens, bcrypt |
 
 ## architecture
 
 ```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│   React App     │────▶│  Express API    │────▶│    MongoDB      │
-│   (Port 3000)   │     │  (Port 8080)    │     │                 │
-└────────┬────────┘     └────────┬────────┘     └─────────────────┘
-         │                       │
-         │ /recommend            │ /api/research/*
-         ▼                       ▼
-┌─────────────────┐     ┌─────────────────┐
-│   Flask API     │     │  Deep Research  │
-│   (Port 5000)   │     │  (Port 5001)    │
-│   TF-IDF ML     │     │  pydantic_ai    │
-└─────────────────┘     └─────────────────┘
+┌──────────────────┐   /recommend, /favorites   ┌──────────────────┐        ┌──────────────────────┐
+│    React App     │ ─────────────────────────▶ │     FastAPI      │ ─────▶ │  Supabase Postgres   │
+│   (port 3000)    │   Bearer <supabase token>  │   (port 8000)    │        │  perfumes + pgvector │
+└───┬──────────┬───┘                            │  bge-small embed │        │  favorites (RLS)     │
+    │          │                                └──────────────────┘        └──────────────────────┘
+    │          │ sign up / log in                                                     ▲
+    │          └──────────────────────────────▶  Supabase Auth  ──────────────────────┘
+    │ /api/research/*
+    ▼
+┌──────────────────┐
+│  Deep Research   │  (flask + pydantic_ai, until phase 2)
+│   (port 5001)    │
+└──────────────────┘
 ```
 
-## features
+## api endpoints (FastAPI, port 8000)
 
-- interactive scent note selection
-- two recommendation engines (instant + deep research)
-- user auth with secure password storage
-- personal fragrance collection dashboard
-- save/remove favorites
-- progress tracking for deep research tasks
+interactive docs at http://localhost:8000/docs.
+
+| method | path | auth | description |
+|--------|------|------|-------------|
+| GET | `/health` | - | checks the database connection |
+| GET | `/recommend?notes=vanilla,musk&n=5&gender=women` | - | vector-search recommendations |
+| GET | `/perfumes/search?q=baccarat` | - | find perfumes by name or brand |
+| GET | `/favorites` | ✓ | your saved perfumes |
+| POST | `/favorites` `{"perfume_id": 123}` | ✓ | save a perfume |
+| DELETE | `/favorites/{perfume_id}` | ✓ | remove a perfume |
 
 ## project structure
 
 ```
 perfumeRec/
+├── api/                    # fastapi backend
+│   ├── app/                # routes, auth, db pool, embeddings
+│   ├── db/schema.sql       # tables, indexes, RLS, match_perfumes()
+│   ├── scripts/            # catalog loader
+│   ├── tests/
+│   └── data/               # raw datasets (gitignored)
 ├── my-app/                 # react frontend
-├── backend/                # express api + auth
-├── recSystem/              # TF-IDF recommendation engine
 ├── deepResearch/           # pydantic_ai web research agents
-│   ├── agents/             # planner, searcher, analyzer
-│   ├── models/             # pydantic schemas
-│   └── tasks/              # background task manager
-├── start_all.sh            # start everything
-├── stop_all.sh             # stop everything
-├── START_GUIDE.md          # detailed setup guide
+├── start_all.sh / stop_all.sh
+├── START_GUIDE.md
 └── README.md
 ```
-
-## api endpoints
-
-### auth
-- `POST /api/auth/register` - create account
-- `POST /api/auth/login` - login, get JWT
-
-### fragrances
-- `GET /api/frag/user/favorites?email=...` - get saved fragrances
-- `POST /api/frag/save/user/fragrance` - save a fragrance
-- `POST /api/frag/remove/user/fragrance` - remove a fragrance
-
-### recommendations
-- `GET /recommend?notes=vanilla+musk&n=5` - instant TF-IDF recommendations (port 5000)
-- `POST /api/research/start` - start deep research task (port 5001)
-- `GET /api/research/status/:taskId` - poll task status
 
 ## running tests
 
 ```bash
-# backend (jest)
-cd backend && npm test
-
-# recsystem (pytest)
-cd recSystem && source venv/bin/activate && pytest test_app.py -v
+npm test        # or: cd api && .venv/bin/python -m pytest -q
 ```
 
-## license
+## roadmap
 
-ISC
+- [x] **phase 1:** pgvector catalog, embeddings, fastapi backend, supabase auth + favorites
+- [ ] **phase 2:** conversational agent (pydantic-ai + groq) that asks about scents, moods and occasions and explains each pick
+- [ ] **phase 3:** deploy (vercel + render), rate limiting, email confirmation with custom smtp, turnstile captcha
+- [ ] **phase 4:** evals (promptfoo/pytest), langfuse tracing, thumbs up/down feedback
+- [ ] **phase 5:** weekly pipeline that adds new launches from search results and official brand pages
+
+## data and attribution
+
+the seed catalog comes from the **[Fragrantica.com Fragrance Dataset](https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset)** by Olga G., licensed under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**.
+
+- only factual fields are stored (name, brand, year, gender, notes, accords); descriptions, ratings and perfumers are not
+- names come from the dataset's display-name file; notes and accords are unchanged apart from deduplication
+- every row carries `source = 'fragrantica_kaggle'`, so the whole set can be removed with one query
+- because of the non-commercial term, aura is free and has no ads or paid features while this data is in the catalog. any database built from it is shared under the same license.
+
+the raw dataset is not redistributed in this repo; download it from kaggle into `api/data/` to rebuild the catalog.

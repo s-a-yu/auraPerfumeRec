@@ -42,3 +42,6 @@ logs/
 *.pid
 # Raw datasets (licensed separately; not redistributed)
 api/data/
+
+# Personal editor workspaces
+*.code-workspace
