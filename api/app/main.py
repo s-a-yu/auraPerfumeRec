@@ -6,6 +6,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
+import psycopg
+
 from pydantic import BaseModel, Field
 from pydantic_ai.exceptions import (
     FallbackExceptionGroup, ModelAPIError, ModelRateLimitError, UnexpectedModelBehavior, UsageLimitExceeded,
@@ -151,6 +153,10 @@ async def chat(body: ChatIn):
         if all(isinstance(x, ModelRateLimitError) for x in errors):
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Aura is getting a lot of requests right now. Please try again in a minute.")
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The AI service had a problem. Please try again.")
+    except psycopg.OperationalError as e:
+        # Raised as an HTTPException so CORS headers are attached and the browser can read it.
+        log.warning("database error during chat: %s", e)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Aura lost its connection to the catalog. Please try again.")
     except (UsageLimitExceeded, UnexpectedModelBehavior) as e:
         log.warning("agent gave up: %s", e)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Aura couldn't put together recommendations for that. Try rephrasing?")

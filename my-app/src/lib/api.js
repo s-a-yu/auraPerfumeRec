@@ -9,7 +9,13 @@ export async function apiFetch(path, { token, method = "GET", body, params } = {
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  let res;
+  try {
+    res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  } catch {
+    // fetch only throws when no response arrived: server down, asleep, or a crash without CORS headers.
+    throw new Error("Can't reach Aura's server right now. It may be waking up; please try again in a few seconds.");
+  }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.detail || `Request failed (${res.status})`);
