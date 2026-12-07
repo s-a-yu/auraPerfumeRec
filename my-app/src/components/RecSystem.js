@@ -2,8 +2,9 @@ import Container from 'react-bootstrap/Container';
 import Card from 'react-bootstrap/Card';
 import Button from 'react-bootstrap/Button';
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { useDeepResearch } from '../hooks/useDeepResearch';
+import { useAuth } from './hooks/AuthProvider';
+import { apiFetch } from '../lib/api';
 
 
 const notesOptions = [
@@ -18,36 +19,26 @@ const notesOptions = [
 ];
 
 
-const saveFragranceToUser = async (email, data) => {
-    try {
-        const response = await fetch("http://localhost:8080/api/frag/save/user/fragrance", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ email, ...data }),
-        });
-        const res = await response.json();
-        if (res.message) {
-            alert(res.message);
+function RecSystem() {
+    const { token } = useAuth();
+
+    const handleSaveFragrance = async (fragrance) => {
+        if (!token) {
+            alert("In order to save a fragrance, you must be logged in.");
             return;
         }
-        throw new Error(res.message);
-    } catch (err) {
-        console.error(err);
-    }
-};
+        if (!fragrance.id) {
+            alert("Only fragrances from our catalog can be saved for now.");
+            return;
+        }
+        try {
+            await apiFetch('/favorites', { method: 'POST', token, body: { perfume_id: fragrance.id } });
+            alert(`Saved ${fragrance.Name} to your favorites`);
+        } catch (err) {
+            alert(err.message);
+        }
+    };
 
-const handleSaveFragrance = (fragrance) => {
-    const email = localStorage.getItem('email');
-    if (email) {
-      saveFragranceToUser(email, fragrance);
-    } else {
-        alert("In order to save a fragrance, you must be logged in.");
-    }
-};
-
-function RecSystem() {
     const [selectedNotes, setSelectedNotes] = useState([]);
     const [recommendations, setRecommendations] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -101,24 +92,18 @@ function RecSystem() {
             const noteValues = selectedNotes.map(note => note.value);
             startResearch(noteValues, additionalPreferences);
         } else {
-            // Existing TF-IDF logic
+            // Vector search over the catalog (FastAPI + pgvector)
             setLoading(true);
-            const apiUrl = 'http://127.0.0.1:5000/recommend';
             const notesString = selectedNotes.map(note => note.value).join(', ');
 
-            axios.get(apiUrl, {
-                params: {
-                    notes: notesString,
-                    n: 3
-                }
-            })
-            .then(response => {
-                setRecommendations(response.data);
+            apiFetch('/recommend', { params: { notes: notesString, n: 3 } })
+            .then(data => {
+                setRecommendations(data);
                 setLoading(false);
             })
             .catch(error => {
                 console.error('Error fetching recommendations:', error);
-                alert('Unable to fetch recommendations. Please make sure the recommendation service is running.');
+                alert('Unable to fetch recommendations. The server may be waking up; please try again in a few seconds.');
                 setLoading(false);
             });
         }
@@ -168,7 +153,7 @@ function RecSystem() {
                         }}>
                             {isDeepResearch
                                 ? 'AI-powered web research finds perfumes from across the internet based on your preferences'
-                                : 'Select your favorite fragrance notes and let AI find the perfect perfume match from our collection of 65,000+ fragrances'
+                                : 'Select your favorite fragrance notes and let AI find the perfect perfume match from our collection of 24,000 fragrances'
                             }
                         </p>
                     </div>

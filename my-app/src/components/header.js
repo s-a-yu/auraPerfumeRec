@@ -7,8 +7,6 @@ import { useAuth } from "./hooks/AuthProvider";
 function AppHeader() {
   const auth = useAuth();
   const { user } = useAuth();
-  console.log("user", user);
-  console.log("auth", auth);
 
   return (
     <Navbar
