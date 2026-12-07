@@ -4,16 +4,21 @@ from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+import logging
 
-from app import db
+from pydantic import BaseModel, Field
+from pydantic_ai.exceptions import (
+    FallbackExceptionGroup, ModelAPIError, ModelRateLimitError, UnexpectedModelBehavior, UsageLimitExceeded,
+)
+
+from app import agent as aura_agent
+from app import catalog, db
 from app.auth import User, current_user
 from app.config import get_settings
 from app.embeddings import embed_query, warm_up
 
 Gender = Literal["women", "men", "unisex"]
-
-PERFUME_COLUMNS = "id, name, brand, concentration, release_year, gender, top_notes, heart_notes, base_notes, accords"
+log = logging.getLogger("aura")
 
 
 @asynccontextmanager
@@ -62,6 +67,24 @@ class FavoriteIn(BaseModel):
     perfume_id: int
 
 
+class Recommendation(Perfume):
+    reason: str
+    shared: dict[str, list[str]] = {}
+    similar_to: str | None = None
+
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[aura_agent.ChatTurn] = Field(default_factory=list, max_length=40)
+    exclude_ids: list[int] = Field(default_factory=list, max_length=200, description="perfumes already shown")
+    gender: Gender | None = None
+
+
+class ChatOut(BaseModel):
+    message: str
+    recommendations: list[Recommendation]
+
+
 @app.get("/health")
 async def health():
     async with db.pool().connection() as conn:
@@ -80,37 +103,19 @@ async def recommend(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "no notes given")
     vector = await run_in_threadpool(embed_query, "A perfume with notes of " + ", ".join(picked))
     async with db.pool().connection() as conn:
-        cur = await conn.execute(
-            "select * from public.match_perfumes(%s, %s, '{}', %s)",
-            (vector, n, gender),
-        )
-        return await cur.fetchall()
+        return await catalog.search_by_vector(conn, vector, limit=n, gender=gender)
 
 
 @app.get("/perfumes/search", response_model=list[Perfume])
 async def search_perfumes(q: str = Query(..., min_length=2, max_length=100), limit: int = Query(10, ge=1, le=50)):
     async with db.pool().connection() as conn:
-        cur = await conn.execute(
-            f"""select {PERFUME_COLUMNS} from public.perfumes
-                where name ilike %(pat)s or brand ilike %(pat)s
-                order by (lower(name) = lower(%(q)s)) desc, length(name)
-                limit %(limit)s""",
-            {"pat": f"%{q}%", "q": q, "limit": limit},
-        )
-        return await cur.fetchall()
+        return await catalog.search_by_name(conn, q, limit)
 
 
 @app.get("/favorites", response_model=list[Perfume])
 async def list_favorites(user: User = Depends(current_user)):
     async with db.pool().connection() as conn:
-        cur = await conn.execute(
-            f"""select {', '.join('p.' + c.strip() for c in PERFUME_COLUMNS.split(','))}
-                from public.favorites f join public.perfumes p on p.id = f.perfume_id
-                where f.user_id = %s
-                order by f.created_at desc""",
-            (user.id,),
-        )
-        return await cur.fetchall()
+        return await catalog.list_favorites(conn, user.id)
 
 
 @app.post("/favorites", status_code=status.HTTP_201_CREATED)
@@ -134,3 +139,31 @@ async def remove_favorite(perfume_id: int, user: User = Depends(current_user)):
             (user.id, perfume_id),
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.post("/chat", response_model=ChatOut)
+async def chat(body: ChatIn):
+    try:
+        reply, deps = await aura_agent.chat(body.message, body.history, set(body.exclude_ids), body.gender)
+    except (ModelAPIError, FallbackExceptionGroup) as e:
+        errors = e.exceptions if isinstance(e, FallbackExceptionGroup) else [e]
+        log.warning("LLM provider error(s): %s", "; ".join(str(x)[:200] for x in errors))
+        if all(isinstance(x, ModelRateLimitError) for x in errors):
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Aura is getting a lot of requests right now. Please try again in a minute.")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The AI service had a problem. Please try again.")
+    except (UsageLimitExceeded, UnexpectedModelBehavior) as e:
+        log.warning("agent gave up: %s", e)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Aura couldn't put together recommendations for that. Try rephrasing?")
+
+    references = list(deps.references.values())
+    ref_names = " + ".join(r["name"] for r in references) or None
+    recs = [
+        Recommendation(
+            **{k: v for k, v in deps.seen[pick.perfume_id].items() if k != "embedding"},
+            reason=pick.reason,
+            shared=catalog.shared_notes(deps.seen[pick.perfume_id], references) if references else {},
+            similar_to=ref_names,
+        )
+        for pick in reply.picks
+    ]
+    return ChatOut(message=reply.message, recommendations=recs)
