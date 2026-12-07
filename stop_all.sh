@@ -4,7 +4,7 @@
 PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 LOGS="$PROJECT_ROOT/logs"
 
-for name in api deepresearch frontend; do
+for name in api frontend; do
     pid_file="$LOGS/$name.pid"
     [ -f "$pid_file" ] || continue
     pid=$(cat "$pid_file")
@@ -15,7 +15,7 @@ for name in api deepresearch frontend; do
 done
 
 # Anything still holding the ports (e.g. started by hand)
-for port in 8000 5001 3000; do
+for port in 8000 3000; do
     pids=$(lsof -ti tcp:$port 2>/dev/null)
     [ -n "$pids" ] && kill $pids 2>/dev/null && echo "freed port $port"
 done

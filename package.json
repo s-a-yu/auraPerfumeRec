@@ -7,7 +7,7 @@
     "start": "./start_all.sh",
     "stop": "./stop_all.sh",
     "logs": "tail -f logs/*.log",
-    "api": "cd api && .venv/bin/uvicorn app.main:app --reload --port 8000",
+    "api": "cd api && PYDANTIC_AI_NO_BANNER=1 .venv/bin/uvicorn app.main:app --reload --port 8000",
     "frontend": "cd my-app && npm start",
     "test": "cd api && .venv/bin/python -m pytest -q"
   },

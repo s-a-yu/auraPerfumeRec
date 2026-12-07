@@ -1,8 +1,8 @@
 import Container from 'react-bootstrap/Container';
 import Card from 'react-bootstrap/Card';
 import Button from 'react-bootstrap/Button';
-import React, { useState, useEffect } from 'react';
-import { useDeepResearch } from '../hooks/useDeepResearch';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from './hooks/AuthProvider';
 import { apiFetch } from '../lib/api';
 
@@ -43,27 +43,7 @@ function RecSystem() {
     const [recommendations, setRecommendations] = useState([]);
     const [loading, setLoading] = useState(false);
 
-    const [isDeepResearch, setIsDeepResearch] = useState(false);
-    const [additionalPreferences, setAdditionalPreferences] = useState('');
-
-    const {
-        startResearch,
-        cancelResearch,
-        isLoading: deepLoading,
-        progress: deepProgress,
-        message: deepMessage,
-        recommendations: deepRecommendations,
-        error: deepError
-    } = useDeepResearch();
-
-
-    const isAnyLoading = loading || deepLoading;
-
-    useEffect(() => {
-        if (deepRecommendations.length > 0) {
-            setRecommendations(deepRecommendations);
-        }
-    }, [deepRecommendations]);
+    const isAnyLoading = loading;
 
     const toggleNote = (note) => {
         setSelectedNotes(prev => {
@@ -86,11 +66,6 @@ function RecSystem() {
             return;
         }
 
-        if (isDeepResearch) {
-            // use deep research
-            const noteValues = selectedNotes.map(note => note.value);
-            startResearch(noteValues, additionalPreferences);
-        } else {
             // Vector search over the catalog (FastAPI + pgvector)
             setLoading(true);
             const notesString = selectedNotes.map(note => note.value).join(', ');
@@ -105,14 +80,11 @@ function RecSystem() {
                 alert('Unable to fetch recommendations. The server may be waking up; please try again in a few seconds.');
                 setLoading(false);
             });
-        }
     };
 
     // get button text based on state
     const getButtonText = () => {
         if (loading) return 'Finding Perfect Matches...';
-        if (deepLoading) return deepMessage || 'Researching...';
-        if (isDeepResearch) return 'Deep Web Research';
         return 'Get Recommendations';
     };
 
@@ -150,10 +122,7 @@ function RecSystem() {
                             lineHeight: '1.7',
                             margin: 0
                         }}>
-                            {isDeepResearch
-                                ? 'AI-powered web research finds perfumes from across the internet based on your preferences'
-                                : 'Select your favorite fragrance notes and let AI find the perfect perfume match from our collection of 24,000 fragrances'
-                            }
+                            Select your favorite fragrance notes and let AI find the perfect perfume match from our collection of 24,000 fragrances
                         </p>
                     </div>
 
@@ -221,154 +190,29 @@ function RecSystem() {
                             })}
                         </div>
 
-                        {/* Deep Research Toggle */}
-                        <div style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '16px 24px',
-                            backgroundColor: isDeepResearch ? '#e8f5e9' : '#f5f5f5',
-                            borderRadius: '16px',
-                            marginBottom: '16px',
-                            transition: 'all 0.3s ease'
-                        }}>
+                        {/* Conversational alternative */}
+                        <Link
+                            to="/chat"
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '16px 24px',
+                                backgroundColor: '#f5f5f5',
+                                borderRadius: '16px',
+                                marginBottom: '16px',
+                                textDecoration: 'none',
+                                color: '#2c3e50'
+                            }}
+                        >
                             <div>
-                                <span style={{ fontWeight: '500', color: '#2c3e50' }}>
-                                    Deep Web Research
-                                </span>
-                                <p style={{
-                                    margin: '4px 0 0',
-                                    fontSize: '12px',
-                                    color: '#7f8c8d'
-                                }}>
-                                    {isDeepResearch
-                                        ? 'AI searches the web for recommendations (30s-2min)'
-                                        : 'Quick search from our database'}
+                                <span style={{ fontWeight: '500' }}>Prefer to describe it?</span>
+                                <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#7f8c8d' }}>
+                                    Chat with Aura about moods, occasions or a perfume you love
                                 </p>
                             </div>
-                            <div
-                                onClick={() => !isAnyLoading && setIsDeepResearch(!isDeepResearch)}
-                                style={{
-                                    width: '50px',
-                                    height: '28px',
-                                    backgroundColor: isDeepResearch ? '#4caf50' : '#ccc',
-                                    borderRadius: '28px',
-                                    position: 'relative',
-                                    cursor: isAnyLoading ? 'not-allowed' : 'pointer',
-                                    transition: 'background-color 0.3s ease',
-                                    opacity: isAnyLoading ? 0.6 : 1
-                                }}
-                            >
-                                <div style={{
-                                    position: 'absolute',
-                                    width: '20px',
-                                    height: '20px',
-                                    backgroundColor: 'white',
-                                    borderRadius: '50%',
-                                    top: '4px',
-                                    left: isDeepResearch ? '26px' : '4px',
-                                    transition: 'left 0.3s ease',
-                                    boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-                                }} />
-                            </div>
-                        </div>
-
-                        {/* Additional preferences input (shown when deep research enabled) */}
-                        {isDeepResearch && (
-                            <input
-                                type="text"
-                                placeholder="Optional: Add preferences (e.g., 'summer scent under $100')"
-                                value={additionalPreferences}
-                                onChange={(e) => setAdditionalPreferences(e.target.value)}
-                                disabled={deepLoading}
-                                style={{
-                                    width: '100%',
-                                    padding: '16px 20px',
-                                    borderRadius: '12px',
-                                    border: '2px solid #e0e0e0',
-                                    fontSize: '14px',
-                                    marginBottom: '16px',
-                                    outline: 'none',
-                                    boxSizing: 'border-box',
-                                    transition: 'border-color 0.3s ease'
-                                }}
-                                onFocus={(e) => e.target.style.borderColor = '#4caf50'}
-                                onBlur={(e) => e.target.style.borderColor = '#e0e0e0'}
-                            />
-                        )}
-
-                        {/* Progress indicator (shown during deep research) */}
-                        {deepLoading && (
-                            <div style={{
-                                marginBottom: '16px',
-                                padding: '20px',
-                                backgroundColor: '#f8f9fa',
-                                borderRadius: '16px'
-                            }}>
-                                <div style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    marginBottom: '8px'
-                                }}>
-                                    <span style={{ fontWeight: '500', color: '#2c3e50', fontSize: '14px' }}>
-                                        {deepMessage || 'Starting research...'}
-                                    </span>
-                                    <span style={{ color: '#7f8c8d', fontSize: '14px' }}>{deepProgress}%</span>
-                                </div>
-                                <div style={{
-                                    width: '100%',
-                                    height: '8px',
-                                    backgroundColor: '#e0e0e0',
-                                    borderRadius: '4px',
-                                    overflow: 'hidden'
-                                }}>
-                                    <div style={{
-                                        width: `${deepProgress}%`,
-                                        height: '100%',
-                                        backgroundColor: '#4caf50',
-                                        transition: 'width 0.3s ease'
-                                    }} />
-                                </div>
-                                <button
-                                    onClick={cancelResearch}
-                                    style={{
-                                        marginTop: '12px',
-                                        padding: '8px 16px',
-                                        backgroundColor: 'transparent',
-                                        border: '1px solid #e74c3c',
-                                        color: '#e74c3c',
-                                        borderRadius: '8px',
-                                        cursor: 'pointer',
-                                        fontSize: '12px',
-                                        transition: 'all 0.2s ease'
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.target.style.backgroundColor = '#e74c3c';
-                                        e.target.style.color = 'white';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.target.style.backgroundColor = 'transparent';
-                                        e.target.style.color = '#e74c3c';
-                                    }}
-                                >
-                                    Cancel Research
-                                </button>
-                            </div>
-                        )}
-
-                        {/* Error message */}
-                        {deepError && (
-                            <div style={{
-                                marginBottom: '16px',
-                                padding: '16px 20px',
-                                backgroundColor: '#ffebee',
-                                borderRadius: '12px',
-                                color: '#c62828',
-                                fontSize: '14px'
-                            }}>
-                                Error: {deepError}
-                            </div>
-                        )}
+                            <span aria-hidden="true" style={{ fontSize: '20px' }}>→</span>
+                        </Link>
 
                         {/* Get Recommendations Button */}
                         <Button
@@ -379,7 +223,7 @@ function RecSystem() {
                                 padding: '20px 80px',
                                 fontSize: '16px',
                                 fontWeight: '500',
-                                backgroundColor: selectedNotes.length === 0 ? '#95a5a6' : (isDeepResearch ? '#4caf50' : '#3d4f5c'),
+                                backgroundColor: selectedNotes.length === 0 ? '#95a5a6' : '#3d4f5c',
                                 border: 'none',
                                 borderRadius: '50px',
                                 transition: 'all 0.3s ease',
@@ -389,14 +233,14 @@ function RecSystem() {
                             }}
                             onMouseEnter={(e) => {
                                 if (selectedNotes.length > 0 && !isAnyLoading) {
-                                    e.target.style.backgroundColor = isDeepResearch ? '#388e3c' : '#2c3d47';
+                                    e.target.style.backgroundColor = '#2c3d47';
                                     e.target.style.transform = 'translateY(-2px)';
                                     e.target.style.boxShadow = '0 6px 24px rgba(61, 79, 92, 0.4)';
                                 }
                             }}
                             onMouseLeave={(e) => {
                                 if (selectedNotes.length > 0) {
-                                    e.target.style.backgroundColor = isDeepResearch ? '#4caf50' : '#3d4f5c';
+                                    e.target.style.backgroundColor = '#3d4f5c';
                                     e.target.style.transform = 'translateY(0)';
                                     e.target.style.boxShadow = '0 4px 20px rgba(61, 79, 92, 0.3)';
                                 }
@@ -506,26 +350,6 @@ function RecSystem() {
                                             {rec.Notes}
                                         </p>
                                     </div>
-
-                                    {/* Show reasoning for deep research results */}
-                                    {rec.reasoning && (
-                                        <div style={{
-                                            marginTop: '12px',
-                                            padding: '12px 16px',
-                                            backgroundColor: '#e8f5e9',
-                                            borderRadius: '12px'
-                                        }}>
-                                            <p style={{
-                                                fontSize: '13px',
-                                                color: '#2e7d32',
-                                                margin: 0,
-                                                lineHeight: '1.5',
-                                                fontStyle: 'italic'
-                                            }}>
-                                                {rec.reasoning}
-                                            </p>
-                                        </div>
-                                    )}
 
                                     <div style={{
                                         marginTop: '16px',

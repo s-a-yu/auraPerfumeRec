@@ -9,6 +9,7 @@ import AuthProvider from "./components/hooks/AuthProvider";
 import PrivateRoute from "./components/router/route";
 import AppHeader from "./components/header";
 import RecSystem from "./components/RecSystem";
+import AuraChat from "./components/AuraChat";
 
 function App() {
   return (
@@ -21,6 +22,19 @@ function App() {
             <Route element={<PrivateRoute />}>
               <Route path="/dashboard" element={<Dashboard />} />
             </Route>
+            <Route
+              path="/chat"
+              element={
+                <>
+                  <header id="header">
+                    <AppHeader />
+                  </header>
+                  <main>
+                    <AuraChat />
+                  </main>
+                </>
+              }
+            />
             <Route
               path="/"
               element={

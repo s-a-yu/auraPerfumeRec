@@ -28,7 +28,12 @@ cp .env.example .env          # then fill in DATABASE_URL and SUPABASE_URL
 DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
 SUPABASE_URL=https://<ref>.supabase.co
 CORS_ORIGINS=http://localhost:3000
+GROQ_API_KEY=gsk_...                 # free at https://console.groq.com/keys
+LLM_MODEL=groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b
 ```
+
+to try the agent without groq, install [ollama](https://ollama.com), run `ollama pull llama3.1:8b` and set `LLM_MODEL=ollama:llama3.1:8b`.
+groq retires models over time; if `/chat` returns 502, check which models your key can use at https://console.groq.com/docs/models.
 
 ## 3. database schema
 
@@ -67,24 +72,12 @@ cp .env.example .env.local    # then fill in the values
 REACT_APP_SUPABASE_URL=https://<ref>.supabase.co
 REACT_APP_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 REACT_APP_API_URL=http://localhost:8000
-REACT_APP_DEEP_RESEARCH_URL=http://localhost:5001/api/research
 ```
 
-## 6. deep research (optional)
-
-1. get a free key from https://console.groq.com/keys (or Gemini: https://aistudio.google.com/app/apikey).
-2. `deepResearch/.env`:
-   ```bash
-   LLM_PROVIDER=groq
-   GROQ_API_KEY=your-key-here
-   ```
-
-`start_all.sh` skips this service if `deepResearch/.env` is missing.
-
-## 7. run
+## 6. run
 
 ```bash
-./start_all.sh     # api :8000, deep research :5001, frontend :3000
+./start_all.sh     # api :8000, frontend :3000
 ./stop_all.sh
 ```
 
@@ -106,3 +99,4 @@ npm test           # api unit tests
 | login does nothing / `Missing REACT_APP_SUPABASE_URL` in the console | check `my-app/.env.local` uses `REACT_APP_` names, then restart `npm start` |
 | `/favorites` returns 401 | log in again; tokens expire after an hour and refresh automatically while the app is open |
 | CORS error in the browser | add your frontend's URL to `CORS_ORIGINS` in `api/.env` |
+| Ask Aura says "a lot of requests right now" | every model in the groq fallback chain hit its per-minute limit; wait a minute |

@@ -11,11 +11,17 @@ select fragrance notes you like (vanilla, musk, rose, citrus, etc.) and aura fin
 - your selected notes are embedded the same way and matched by cosine similarity in Postgres (Supabase + pgvector, HNSW index)
 - ~70 ms per query, optional gender filter (unisex is always included)
 
-### 2. deep web research (AI-powered)
-- uses pydantic_ai agents to search the web in real time for perfumes beyond the catalog
-- takes 30-60 seconds (background task with progress bar)
-- requires a free API key (groq recommended)
-- will be replaced by a conversational agent in phase 2 (see roadmap)
+### 2. ask aura (conversational agent)
+- chat about notes you love, a perfume you wear, or a mood or occasion ("date night", "summer office")
+- a pydantic-ai agent asks a short follow-up question if needed, then searches the catalog with three tools:
+  `search_by_scent` (mood/occasion translated into notes, then vector search), `find_perfume` (name lookup)
+  and `similar_to` (nearest neighbours of perfumes you like)
+- every pick comes with a reason; for "similar to X" picks, the **shared notes are computed in code**, layer by layer,
+  so explanations like "shares the saffron and ambergris of Baccarat Rouge 540" are grounded in the catalog
+- guardrails: it can only recommend perfumes its tools returned in that turn (invented ids are rejected and retried),
+  it can't make price claims (the catalog has no prices), and each turn is capped at 6 model calls / 20k tokens
+- runs on groq's free tier with a fallback chain (gpt-oss-120b → gpt-oss-20b → qwen3.8-27b), since each model has
+  its own tokens-per-minute limit. set `LLM_MODEL=ollama:llama3.1:8b` to test locally without groq
 
 sign in to save recommendations to your favorites.
 
@@ -36,24 +42,18 @@ then open http://localhost:3000. see [START_GUIDE.md](START_GUIDE.md) for first-
 | database | supabase postgres + pgvector |
 | auth | supabase auth (tokens verified in the api via JWKS) |
 | embeddings | fastembed (ONNX) running `BAAI/bge-small-en-v1.5` locally |
-| deep research | python, flask, pydantic_ai, groq/gemini |
+| agent | pydantic-ai, groq (gpt-oss / qwen), ollama for local testing |
 
 ## architecture
 
 ```
-┌──────────────────┐   /recommend, /favorites   ┌──────────────────┐        ┌──────────────────────┐
-│    React App     │ ─────────────────────────▶ │     FastAPI      │ ─────▶ │  Supabase Postgres   │
-│   (port 3000)    │   Bearer <supabase token>  │   (port 8000)    │        │  perfumes + pgvector │
-└───┬──────────┬───┘                            │  bge-small embed │        │  favorites (RLS)     │
-    │          │                                └──────────────────┘        └──────────────────────┘
-    │          │ sign up / log in                                                     ▲
-    │          └──────────────────────────────▶  Supabase Auth  ──────────────────────┘
-    │ /api/research/*
-    ▼
-┌──────────────────┐
-│  Deep Research   │  (flask + pydantic_ai, until phase 2)
-│   (port 5001)    │
-└──────────────────┘
+┌──────────────────┐  /recommend /chat /favorites  ┌───────────────────────┐        ┌──────────────────────┐
+│    React App     │ ────────────────────────────▶ │        FastAPI        │ ─────▶ │  Supabase Postgres   │
+│   (port 3000)    │   Bearer <supabase token>     │      (port 8000)      │        │  perfumes + pgvector │
+└────────┬─────────┘                               │  bge-small embeddings │        │  favorites (RLS)     │
+         │ sign up / log in                        │  pydantic-ai agent ───┼──▶ Groq└──────────────────────┘
+         └──────────────▶  Supabase Auth           └───────────────────────┘                   ▲
+                                 └─────────────────────────────────────────────────────────────┘
 ```
 
 ## api endpoints (FastAPI, port 8000)
@@ -65,6 +65,7 @@ interactive docs at http://localhost:8000/docs.
 | GET | `/health` | - | checks the database connection |
 | GET | `/recommend?notes=vanilla,musk&n=5&gender=women` | - | vector-search recommendations |
 | GET | `/perfumes/search?q=baccarat` | - | find perfumes by name or brand |
+| POST | `/chat` `{"message", "history", "exclude_ids"}` | - | one turn with the agent; returns a message and recommendations with reasons |
 | GET | `/favorites` | ✓ | your saved perfumes |
 | POST | `/favorites` `{"perfume_id": 123}` | ✓ | save a perfume |
 | DELETE | `/favorites/{perfume_id}` | ✓ | remove a perfume |
@@ -74,13 +75,13 @@ interactive docs at http://localhost:8000/docs.
 ```
 perfumeRec/
 ├── api/                    # fastapi backend
-│   ├── app/                # routes, auth, db pool, embeddings
+│   ├── app/                # routes, auth, db pool, embeddings, catalog queries, agent
 │   ├── db/schema.sql       # tables, indexes, RLS, match_perfumes()
 │   ├── scripts/            # catalog loader
 │   ├── tests/
 │   └── data/               # raw datasets (gitignored)
-├── my-app/                 # react frontend
-├── deepResearch/           # pydantic_ai web research agents
+├── my-app/                 # react frontend (notes picker, ask aura chat, dashboard)
+├── deepResearch/           # old web-research agents, kept for reference for phase 5
 ├── start_all.sh / stop_all.sh
 ├── START_GUIDE.md
 └── README.md
@@ -95,8 +96,8 @@ npm test        # or: cd api && .venv/bin/python -m pytest -q
 ## roadmap
 
 - [x] **phase 1:** pgvector catalog, embeddings, fastapi backend, supabase auth + favorites
-- [ ] **phase 2:** conversational agent (pydantic-ai + groq) that asks about scents, moods and occasions and explains each pick
-- [ ] **phase 3:** deploy (vercel + render), rate limiting, email confirmation with custom smtp, turnstile captcha
+- [x] **phase 2:** conversational agent (pydantic-ai + groq) that asks about scents, moods and occasions and explains each pick
+- [ ] **phase 3:** deploy (vercel + render), rate limiting (especially `/chat`, given groq's 8k tokens/min), email confirmation with custom smtp, turnstile captcha
 - [ ] **phase 4:** evals (promptfoo/pytest), langfuse tracing, thumbs up/down feedback
 - [ ] **phase 5:** weekly pipeline that adds new launches from search results and official brand pages
 
