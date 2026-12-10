@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Container from 'react-bootstrap/Container';
 import { useAuth } from './hooks/AuthProvider';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
+import GoogleButton from './GoogleButton';
 
 const SUGGESTIONS = [
     'I love Baccarat Rouge 540. What else would I like?',
@@ -126,6 +128,7 @@ function AuraChat() {
         try {
             const data = await apiFetch('/chat', {
                 method: 'POST',
+                token,
                 body: { message, history, exclude_ids: shownIds },
             });
             setMessages((prev) => [...prev, { role: 'assistant', content: data.message, recommendations: data.recommendations }]);
@@ -173,7 +176,17 @@ function AuraChat() {
                     Tell me about scents you love, a perfume you wear, or the mood and occasion. I'll suggest perfumes from our catalog of 24,000 and explain why.
                 </p>
 
-                {messages.length === 0 && (
+                {!token && (
+                    <div style={{ background: '#fff', border: `1px solid ${colors.border}`, borderRadius: 20, padding: 24, maxWidth: 420 }}>
+                        <p style={{ margin: '0 0 16px', color: colors.text, fontSize: 16 }}>Sign in to chat with Aura. It's free.</p>
+                        <GoogleButton returnTo="/chat" />
+                        <p style={{ fontSize: 14, color: colors.muted, margin: '16px 0 0' }}>
+                            Or <Link to="/login">log in with email</Link>
+                        </p>
+                    </div>
+                )}
+
+                {token && messages.length === 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 24 }}>
                         {SUGGESTIONS.map((s) => (
                             <button
@@ -218,7 +231,7 @@ function AuraChat() {
                     </div>
                 )}
 
-                <form
+                {token && <form
                     onSubmit={(e) => { e.preventDefault(); send(input); }}
                     style={{ position: 'sticky', bottom: 16, display: 'flex', gap: 8, background: '#fff', border: `1px solid ${colors.border}`, borderRadius: 999, padding: 6, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}
                 >
@@ -241,7 +254,7 @@ function AuraChat() {
                     >
                         Send
                     </button>
-                </form>
+                </form>}
             </Container>
         </section>
     );

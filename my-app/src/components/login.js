@@ -7,6 +7,7 @@ import Col from 'react-bootstrap/Col';
 import Card from 'react-bootstrap/Card';
 import Button from 'react-bootstrap/Button';
 import Form from 'react-bootstrap/Form';
+import GoogleButton from './GoogleButton';
 
 const Login = () => {
   const [input, setInput] = useState({
@@ -68,6 +69,12 @@ const Login = () => {
               boxShadow: '0 10px 40px rgba(0,0,0,0.08)'
             }}>
               <Card.Body style={{ padding: '40px' }}>
+                <GoogleButton />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '24px 0', color: '#95a5a6', fontSize: 13 }}>
+                  <div style={{ flex: 1, height: 1, background: '#e0e0e0' }} />
+                  or log in with email
+                  <div style={{ flex: 1, height: 1, background: '#e0e0e0' }} />
+                </div>
                 <Form onSubmit={handleSubmitEvent}>
                   <Form.Group className="mb-4">
                     <Form.Label style={{

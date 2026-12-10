@@ -43,6 +43,16 @@ const AuthProvider = ({ children }) => {
     }
   };
 
+  // Google OAuth: Supabase redirects to Google and back to `returnTo` on this site,
+  // where supabase-js picks the session up from the URL automatically.
+  const googleLogin = async (returnTo = "/") => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}${returnTo}` },
+    });
+    if (error) alert(error.message);
+  };
+
   const logOut = async () => {
     await supabase.auth.signOut();
     navigate("/login");
@@ -56,6 +66,7 @@ const AuthProvider = ({ children }) => {
         loading,
         loginAction,
         registerAction,
+        googleLogin,
         logOut,
       }}
     >

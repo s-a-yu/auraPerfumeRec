@@ -10,6 +10,8 @@ import PrivateRoute from "./components/router/route";
 import AppHeader from "./components/header";
 import RecSystem from "./components/RecSystem";
 import AuraChat from "./components/AuraChat";
+import GoogleSignup from "./components/GoogleSignup";
+import { EMAIL_SIGNUP_ENABLED } from "./components/GoogleButton";
 
 function App() {
   return (
@@ -18,7 +20,7 @@ function App() {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route path="/register" element={EMAIL_SIGNUP_ENABLED ? <Register /> : <GoogleSignup />} />
             <Route element={<PrivateRoute />}>
               <Route path="/dashboard" element={<Dashboard />} />
             </Route>
