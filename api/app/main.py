@@ -16,6 +16,7 @@ from pydantic_ai.exceptions import (
 from app import agent as aura_agent
 from app import catalog, db
 from app.auth import User, current_user
+from app.ratelimit import limit_chat, limit_public
 from app.config import get_settings
 from app.embeddings import embed_query, warm_up
 
@@ -37,6 +38,7 @@ app.add_middleware(
     allow_origins=get_settings().cors_origins,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Retry-After"],
 )
 
 
@@ -94,7 +96,7 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/recommend", response_model=list[Perfume])
+@app.get("/recommend", response_model=list[Perfume], dependencies=[Depends(limit_public)])
 async def recommend(
     notes: str = Query(..., min_length=1, max_length=500, description="comma-separated notes, e.g. 'vanilla, musk'"),
     n: int = Query(5, ge=1, le=50),
@@ -108,7 +110,7 @@ async def recommend(
         return await catalog.search_by_vector(conn, vector, limit=n, gender=gender)
 
 
-@app.get("/perfumes/search", response_model=list[Perfume])
+@app.get("/perfumes/search", response_model=list[Perfume], dependencies=[Depends(limit_public)])
 async def search_perfumes(q: str = Query(..., min_length=2, max_length=100), limit: int = Query(10, ge=1, le=50)):
     async with db.pool().connection() as conn:
         return await catalog.search_by_name(conn, q, limit)
@@ -144,7 +146,7 @@ async def remove_favorite(perfume_id: int, user: User = Depends(current_user)):
 
 
 @app.post("/chat", response_model=ChatOut)
-async def chat(body: ChatIn):
+async def chat(body: ChatIn, user: User = Depends(limit_chat)):
     try:
         reply, deps = await aura_agent.chat(body.message, body.history, set(body.exclude_ids), body.gender)
     except (ModelAPIError, FallbackExceptionGroup) as e:
