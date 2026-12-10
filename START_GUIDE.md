@@ -1,179 +1,102 @@
-# Aura - Perfume Recommendation System
+# Aura - Setup Guide
 
-## quick start
+first-time setup takes about 15 minutes, plus the catalog load (time depends on your upload speed).
 
-to start everything (backend, recsystem, deep research, frontend):
+## 1. supabase
+
+1. create a free project at https://supabase.com and enable the `vector` extension (Database → Extensions).
+2. **Connect → Session pooler**: copy the connection string and fill in your database password.
+   use the session pooler, not the direct connection: the direct one needs IPv6, which Render's free tier doesn't have.
+3. **Project Settings → API Keys**: note the project URL and the **publishable** key (`sb_publishable_...`).
+   you don't need the secret key.
+4. **Authentication**:
+   - for local testing, turn off **Confirm email** (Sign In / Providers → Email). the built-in email service only sends 2 emails per hour and only to your team.
+   - set **Site URL** to `http://localhost:3000` (URL Configuration).
+
+## 2. api
 
 ```bash
-./start_all.sh
+cd api
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env          # then fill in DATABASE_URL and SUPABASE_URL
 ```
 
-this starts:
-- **backend** (node/express) on port 8080
-- **recsystem** (python/flask) on port 5000 - TF-IDF recommendations
-- **deep research** (python/flask) on port 5001 - AI-powered web research
-- **frontend** (react) on port 3000
-
-to stop everything:
+`api/.env`:
 
 ```bash
+DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+SUPABASE_URL=https://<ref>.supabase.co
+CORS_ORIGINS=http://localhost:3000
+GROQ_API_KEY=gsk_...                 # free at https://console.groq.com/keys
+LLM_MODEL=groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b
+```
+
+to try the agent without groq, install [ollama](https://ollama.com), run `ollama pull llama3.1:8b` and set `LLM_MODEL=ollama:llama3.1:8b`.
+groq retires models over time; if `/chat` returns 502, check which models your key can use at https://console.groq.com/docs/models.
+
+## 3. database schema
+
+run `api/db/schema.sql` once, either in the Supabase SQL editor or with:
+
+```bash
+cd api && .venv/bin/python -c "import os,psycopg;from dotenv import load_dotenv;load_dotenv('.env');c=psycopg.connect(os.environ['DATABASE_URL']);c.execute(open('db/schema.sql').read());c.commit()"
+```
+
+it's safe to re-run: every statement is `if not exists` / `create or replace`.
+
+## 4. load the catalog
+
+1. download `fra_cleaned.csv` and `fra_perfumes.csv` from the [Fragrantica dataset on Kaggle](https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset) into `api/data/` (gitignored).
+2. try a dry run, then load:
+
+```bash
+cd api
+.venv/bin/python -m scripts.load_fragrantica --dry-run --limit 200   # parse + embed only
+.venv/bin/python -m scripts.load_fragrantica                         # ~23,900 perfumes
+```
+
+the loader is resumable: if the connection drops it reconnects, and re-running it skips perfumes that are already loaded. use `--reload-all` to re-embed everything (e.g. after changing the embedding text).
+
+## 5. frontend
+
+```bash
+cd my-app
+npm install
+cp .env.example .env.local    # then fill in the values
+```
+
+`my-app/.env.local` (this is Create React App, so variables must start with `REACT_APP_`, not `VITE_`):
+
+```bash
+REACT_APP_SUPABASE_URL=https://<ref>.supabase.co
+REACT_APP_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+REACT_APP_API_URL=http://localhost:8000
+```
+
+## 6. run
+
+```bash
+./start_all.sh     # api :8000, frontend :3000
 ./stop_all.sh
 ```
 
----
-
-## services
-
-### frontend (react)
-- **url**: http://localhost:3000
-- **location**: `my-app/`
-
-### backend (node/express)
-- **url**: http://localhost:8080
-- **location**: `backend/`
-- **endpoints**:
-  - `/api/auth/login` - user login
-  - `/api/auth/register` - user registration
-  - `/api/frag/*` - fragrance management
-  - `/api/research/*` - deep research proxy
-
-### recsystem (python/flask)
-- **url**: http://localhost:5000
-- **location**: `recSystem/`
-- **endpoints**:
-  - `/recommend` - get recommendations from 65k dataset
-
-### deep research (python/flask + pydantic_ai)
-- **url**: http://localhost:5001
-- **location**: `deepResearch/`
-- **endpoints**:
-  - `POST /api/research/start` - start web research task
-  - `GET /api/research/status/:taskId` - poll task status
-  - `POST /api/research/cancel/:taskId` - cancel task
-
----
-
-## deep research setup
-
-the deep research feature uses AI to search the web for perfume recommendations beyond the fixed dataset.
-
-1. get a free API key:
-   - **groq** (recommended): https://console.groq.com/keys
-   - **gemini**: https://aistudio.google.com/app/apikey
-
-2. configure `deepResearch/.env`:
-   ```bash
-   LLM_PROVIDER=groq
-   GROQ_API_KEY=your-key-here
-   ```
-
-3. the venv is auto-created on first run via `start_all.sh`
-
----
-
-## manual start (individual services)
-
-### backend
-```bash
-cd backend && node index.js
-```
-
-### recsystem
-```bash
-cd recSystem && source venv/bin/activate && python app.py
-```
-
-### deep research
-```bash
-cd deepResearch && ./venv/bin/python server.py
-```
-
-### frontend
-```bash
-cd my-app && npm start
-```
-
----
-
-## logs
-
-all logs in `logs/` directory:
+or run pieces individually:
 
 ```bash
-tail -f logs/*.log           # all logs
-tail -f logs/backend.log     # backend only
-tail -f logs/recsystem.log   # recsystem only
-tail -f logs/deepresearch.log # deep research only
-tail -f logs/frontend.log    # frontend only
+npm run api        # fastapi with auto-reload
+npm run frontend
+npm test           # api unit tests
 ```
-
----
 
 ## troubleshooting
 
-### port already in use
-```bash
-./stop_all.sh && ./start_all.sh
-```
-
-### mongodb connection issues
-check `backend/.env` for correct `MONGO_URI`
-
-### python venv issues
-```bash
-cd recSystem && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt
-```
-
-### deep research not working
-1. check logs: `tail -f logs/deepresearch.log`
-2. verify `.env` has valid API key
-3. try switching provider (groq vs gemini)
-
-### react build issues
-```bash
-cd my-app && npm install && npm start
-```
-
----
-
-## first time setup
-
-1. install dependencies:
-   ```bash
-   # backend
-   cd backend && npm install
-
-   # frontend
-   cd ../my-app && npm install
-
-   # recsystem
-   cd ../recSystem && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt
-
-   # deep research (optional - auto-created on start)
-   cd ../deepResearch && python -m venv venv && ./venv/bin/pip install -r requirements.txt
-   ```
-
-2. configure env files:
-   - `backend/.env` - mongodb uri, jwt secret
-   - `deepResearch/.env` - llm provider and api key
-
-3. start:
-   ```bash
-   ./start_all.sh
-   ```
-
-4. open http://localhost:3000
-
----
-
-## env variables
-
-### backend/.env
-- `MONGO_URI` - mongodb connection string
-- `PORT` - server port (default: 8080)
-- `JWT_SECRET` - jwt secret key
-
-### deepResearch/.env
-- `LLM_PROVIDER` - "groq" or "gemini"
-- `GROQ_API_KEY` - groq api key (free)
-- `GEMINI_API_KEY` - gemini api key (optional)
+| symptom | fix |
+|---------|-----|
+| `email rate limit exceeded` on sign-up | turn off Confirm email for local testing, or set up custom SMTP (e.g. Resend) |
+| `database "postgres..." does not exist` | two lines in `api/.env` got joined; each variable needs its own line |
+| sign-up says the user already exists | delete the unconfirmed user under Authentication → Users |
+| login does nothing / `Missing REACT_APP_SUPABASE_URL` in the console | check `my-app/.env.local` uses `REACT_APP_` names, then restart `npm start` |
+| `/favorites` returns 401 | log in again; tokens expire after an hour and refresh automatically while the app is open |
+| CORS error in the browser | add your frontend's URL to `CORS_ORIGINS` in `api/.env` |
+| Ask Aura says "a lot of requests right now" | every model in the groq fallback chain hit its per-minute limit; wait a minute |

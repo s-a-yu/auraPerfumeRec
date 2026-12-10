@@ -1,75 +1,67 @@
-
-import { useContext, createContext, useState } from "react";
+import { useContext, createContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "../../lib/supabase";
 
 const AuthContext = createContext();
 
+// Same interface the components already use (user, token, loginAction, registerAction, logOut),
+// now backed by Supabase Auth. Supabase persists and refreshes the session itself.
 const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem("site") || "");
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  const loginAction = async (data) => {
-    try {
-      const response = await fetch("http://localhost:8080/api/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
-      });
-      const res = await response.json();
-      if (res.user) {
-        setUser(res.user);
-        setToken(res.token);
-        localStorage.setItem("site", res.token);
-        localStorage.setItem("email", res.user.email);
-        navigate("/");
-        return;
-      }
-      throw new Error(res.message);
-    } catch (err) {
-      alert(err.message);
-      console.error(err);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const loginAction = async ({ email, password }) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    navigate("/");
+  };
+
+  const registerAction = async ({ email, password }) => {
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    if (data.session) {
+      navigate("/");
+    } else {
+      alert("Account created! Check your email to confirm it, then log in.");
+      navigate("/login");
     }
   };
 
-  const registerAction = async (data) => {
-    try {
-      const response = await fetch("http://localhost:8080/api/auth/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
-      });
-      const res = await response.json();
-      if (res.message === "Account created successfully") {
-        alert("Account created! Please log in.");
-        navigate("/login");
-        return;
-      }
-      throw new Error(res.message || res.errors?.join(', '));
-    } catch (err) {
-      alert(err.message);
-      console.error(err);
-    }
-  }
-
-  const logOut = () => {
-    setUser(null);
-    setToken("");
-    localStorage.removeItem("site");
-    localStorage.removeItem("email");
+  const logOut = async () => {
+    await supabase.auth.signOut();
     navigate("/login");
   };
 
   return (
-    <AuthContext.Provider value={{ token, user, loginAction, registerAction, logOut }}>
+    <AuthContext.Provider
+      value={{
+        user: session?.user ?? null,
+        token: session?.access_token ?? "",
+        loading,
+        loginAction,
+        registerAction,
+        logOut,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
-
 };
 
 export default AuthProvider;

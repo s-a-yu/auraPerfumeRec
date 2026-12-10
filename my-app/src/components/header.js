@@ -7,8 +7,6 @@ import { useAuth } from "./hooks/AuthProvider";
 function AppHeader() {
   const auth = useAuth();
   const { user } = useAuth();
-  console.log("user", user);
-  console.log("auth", auth);
 
   return (
     <Navbar
@@ -25,6 +23,7 @@ function AppHeader() {
         <Navbar.Collapse id="basic-navbar-nav">
           <Nav className="me-auto">
             <Nav.Link as={Link} to="/">Home</Nav.Link>
+            <Nav.Link as={Link} to="/chat">Ask Aura</Nav.Link>
             {user ? (
               <>
                 <Nav.Link as={Link} to="/dashboard">Dashboard</Nav.Link>

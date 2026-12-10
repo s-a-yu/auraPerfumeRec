@@ -6,61 +6,28 @@ import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
 import Card from 'react-bootstrap/Card';
 import Button from 'react-bootstrap/Button';
+import { apiFetch } from '../lib/api';
 
 const Dashboard = () => {
-  const auth = useAuth();
-  const email = auth.user?.email;
+  const { token } = useAuth();
 
   const [favoriteFragrances, setFavoriteFragrances] = useState([]);
 
-  const getUsersFavoriteFragrances = async () => {
-    try {
-      const response = await fetch(`http://localhost:8080/api/frag/user/favorites?email=${email}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-      const res = await response.json();
-      console.log("res", res);
-      if (res) {
-        console.log("Retrieved user's favorite fragrances", res.message);
-        setFavoriteFragrances(res);
-        console.log("favorite frags", favoriteFragrances);
-        return;
-      }
-      return res;
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const removeFragranceFromUser = async (fragName) => {
-    try {
-      const response = await fetch("http://localhost:8080/api/frag/remove/user/fragrance", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, Name: fragName }),
-      });
-      const res = await response.json();
-      console.log("res", res);
-      if (res.message) {
-        console.log("fragrance removed message", res.message);
-        setFavoriteFragrances(favoriteFragrances.filter(frag => frag.Name !== fragName));
-        alert(res.message);
-        return;
-      }
-      throw new Error(res.message);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   useEffect(() => {
-    getUsersFavoriteFragrances();
-  }, []);
+    if (!token) return;
+    apiFetch('/favorites', { token })
+      .then(setFavoriteFragrances)
+      .catch(err => console.error('Error loading favorites:', err));
+  }, [token]);
+
+  const removeFragranceFromUser = async (fragrance) => {
+    try {
+      await apiFetch(`/favorites/${fragrance.id}`, { method: 'DELETE', token });
+      setFavoriteFragrances(prev => prev.filter(f => f.id !== fragrance.id));
+    } catch (err) {
+      alert(err.message);
+    }
+  };
 
   return (
     <div>
@@ -111,7 +78,7 @@ const Dashboard = () => {
               {favoriteFragrances.length > 0 ? (
                 <Row>
                   {favoriteFragrances.map((fragrance, index) => (
-                    <Col md={6} lg={4} key={index} className="mb-4">
+                    <Col md={6} lg={4} key={fragrance.id} className="mb-4">
                       <Card style={{
                         border: 'none',
                         borderRadius: '20px',
@@ -201,7 +168,7 @@ const Dashboard = () => {
                           )}
 
                           <Button
-                            onClick={() => removeFragranceFromUser(fragrance.Name)}
+                            onClick={() => removeFragranceFromUser(fragrance)}
                             style={{
                               width: '100%',
                               padding: '14px 24px',
