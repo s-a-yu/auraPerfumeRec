@@ -23,7 +23,7 @@ select fragrance notes you like (vanilla, musk, rose, citrus, etc.) and aura fin
 - runs on groq's free tier with a fallback chain (gpt-oss-120b → gpt-oss-20b → qwen3.8-27b), since each model has
   its own tokens-per-minute limit. set `LLM_MODEL=ollama:llama3.1:8b` to test locally without groq
 
-sign in to save recommendations to your favorites.
+sign in (google, or email for existing accounts) to chat with aura and save favorites.
 
 ## quick start
 
@@ -31,7 +31,7 @@ sign in to save recommendations to your favorites.
 ./start_all.sh
 ```
 
-then open http://localhost:3000. see [START_GUIDE.md](START_GUIDE.md) for first-time setup (supabase, env files, loading the catalog).
+then open http://localhost:3000. see [START_GUIDE.md](START_GUIDE.md) for first-time setup (supabase, env files, loading the catalog) and [DEPLOY.md](DEPLOY.md) to deploy (render + vercel, all free tiers).
 
 ## tech stack
 
@@ -65,7 +65,7 @@ interactive docs at http://localhost:8000/docs.
 | GET | `/health` | - | checks the database connection |
 | GET | `/recommend?notes=vanilla,musk&n=5&gender=women` | - | vector-search recommendations |
 | GET | `/perfumes/search?q=baccarat` | - | find perfumes by name or brand |
-| POST | `/chat` `{"message", "history", "exclude_ids"}` | - | one turn with the agent; returns a message and recommendations with reasons |
+| POST | `/chat` `{"message", "history", "exclude_ids"}` | ✓ | one turn with the agent; returns a message and recommendations with reasons |
 | GET | `/favorites` | ✓ | your saved perfumes |
 | POST | `/favorites` `{"perfume_id": 123}` | ✓ | save a perfume |
 | DELETE | `/favorites/{perfume_id}` | ✓ | remove a perfume |

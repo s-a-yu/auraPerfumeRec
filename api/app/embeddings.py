@@ -8,6 +8,7 @@ model, ~10x smaller install and far less RAM, which matters on Render's
 512 MB free instance.
 """
 
+import os
 from functools import lru_cache
 from typing import Iterable, Sequence
 
@@ -24,7 +25,9 @@ QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 def _model():
     from fastembed import TextEmbedding
 
-    return TextEmbedding(MODEL_NAME)
+    # FASTEMBED_CACHE_PATH lets the deploy build download the model once into the
+    # app directory, so instances don't fetch it at startup.
+    return TextEmbedding(MODEL_NAME, cache_dir=os.environ.get("FASTEMBED_CACHE_PATH"))
 
 
 def _normalize(m: np.ndarray) -> np.ndarray:

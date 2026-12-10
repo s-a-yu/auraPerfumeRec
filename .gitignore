@@ -45,3 +45,6 @@ api/data/
 
 # Personal editor workspaces
 *.code-workspace
+
+# Embedding model cache (downloaded at deploy build time)
+api/.model-cache/

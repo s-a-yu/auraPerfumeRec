@@ -1,0 +1,33 @@
+# Render Blueprint for the Aura API (FastAPI). Deploy: Render dashboard -> New -> Blueprint -> this repo.
+# Secrets are marked sync: false; Render asks for them on the first deploy, and they never live in git.
+services:
+  - type: web
+    name: aura-api
+    runtime: python
+    plan: free
+    region: virginia          # same region as the Supabase project (us-east-1) for low DB latency
+    rootDir: api
+    branch: main
+    buildCommand: pip install -r requirements.txt && python -m scripts.prefetch_model
+    # --proxy-headers: trust Render's proxy for the real client IP (used by per-IP rate limits)
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.4
+      - key: PYDANTIC_AI_NO_BANNER
+        value: "1"
+      - key: FASTEMBED_CACHE_PATH
+        value: /opt/render/project/src/api/.model-cache
+      - key: LLM_MODEL
+        value: groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b
+      # Secrets / per-deploy values: entered in the Render dashboard.
+      - key: DATABASE_URL       # Supabase session pooler string (IPv4)
+        sync: false
+      - key: SUPABASE_URL       # https://<ref>.supabase.co
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ORIGINS       # your Vercel URL, e.g. https://aura.vercel.app (comma-separate several)
+        sync: false

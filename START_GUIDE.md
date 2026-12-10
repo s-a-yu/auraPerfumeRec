@@ -1,5 +1,7 @@
 # Aura - Setup Guide
 
+local development setup. to deploy, see [DEPLOY.md](DEPLOY.md).
+
 first-time setup takes about 15 minutes, plus the catalog load (time depends on your upload speed).
 
 ## 1. supabase
@@ -18,7 +20,7 @@ first-time setup takes about 15 minutes, plus the catalog load (time depends on 
 ```bash
 cd api
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt   # runtime + test dependencies
 cp .env.example .env          # then fill in DATABASE_URL and SUPABASE_URL
 ```
 
